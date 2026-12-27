@@ -55,22 +55,38 @@ jobs:
       - name: Download & Extract Skia
         shell: powershell
         run: |
-          # 1. 强制启用 TLS 1.2 (解决连接被意外关闭的核心问题)
+          # 1. 启用 TLS 1.2（你之前已加，保留）
           [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-          # 2. 关闭进度条 (减少 CI 环境下的资源开销)
           $ProgressPreference = 'SilentlyContinue'
-          # 3. 定义下载变量 (请根据你实际的 URL 和文件名替换)
-          $url = "https://github.com/aseprite/skia/releases/download/..."
-          $outFile = "skia.zip"
-          # 4. 优先使用 curl.exe，并带上重试参数
-          curl.exe -L -o $outFile $url --retry 3 --connect-timeout 30
           
-          Expand-Archive -Force "skia.zip" "skia"
+          # 2. 动态获取 aseprite/skia 最新的 Release tag
+          $apiUrl = "https://api.github.com/repos/aseprite/skia/releases/latest"
+          $release = Invoke-RestMethod -Uri $apiUrl -Headers @{ "User-Agent" = "GitHub-Actions" }
+          $tag = $release.tag_name
+          Write-Host "Latest Skia tag: $tag"
           
-          # Download icudtl.dat (required for ICU support)
-          mkdir skia\out\Release-x64 -Force
-          Invoke-WebRequest -Uri "https://github.com/aseprite/skia/releases/download/m124-08a5439a6b/icudtl.dat" -OutFile "skia/out/Release-x64/icudtl.dat" -UseBasicParsing
-          Write-Host "Skia extracted successfully with icudtl.dat"
+          # 3. 构造正确的下载链接
+          $assetName = "Skia-Windows-Release-x64.zip"
+          $downloadUrl = "https://github.com/aseprite/skia/releases/download/$tag/$assetName"
+          Write-Host "Downloading: $downloadUrl"
+          
+          # 4. 使用 curl -fL：-f 在 HTTP 错误时失败，-L 跟随重定向
+          curl.exe -fL -o skia.zip $downloadUrl
+          if ($LASTEXITCODE -ne 0) {
+              Write-Error "curl 下载失败，退出码: $LASTEXITCODE"
+              exit 1
+          }
+          
+          # 5. 下载后校验文件大小（一个有效的 zip 不可能只有几字节）
+          $fileSize = (Get-Item skia.zip).Length
+          if ($fileSize -lt 1MB) {
+              Write-Error "下载的文件过小（$fileSize 字节），可能不是有效的 zip，请检查 URL: $downloadUrl"
+              exit 1
+          }
+          Write-Host "下载完成，文件大小: $fileSize 字节"
+          
+          # 6. 解压（Expand-Archive 或 7z 均可，此时文件已确保是有效 zip）
+          Expand-Archive -Path skia.zip -DestinationPath skia -Force
 
       - name: Initialize MSVC Environment
         uses: ilammy/msvc-dev-cmd@v1
