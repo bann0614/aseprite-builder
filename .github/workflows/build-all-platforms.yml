@@ -55,7 +55,16 @@ jobs:
       - name: Download & Extract Skia
         shell: powershell
         run: |
-          Invoke-WebRequest -Uri "https://github.com/aseprite/skia/releases/download/m124-08a5439a6b/Skia-Windows-Release-x64.zip" -OutFile "skia.zip" -UseBasicParsing
+          # 1. 强制启用 TLS 1.2 (解决连接被意外关闭的核心问题)
+          [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+          # 2. 关闭进度条 (减少 CI 环境下的资源开销)
+          $ProgressPreference = 'SilentlyContinue'
+          # 3. 定义下载变量 (请根据你实际的 URL 和文件名替换)
+          $url = "https://github.com/aseprite/skia/releases/download/..."
+          $outFile = "skia.zip"
+          # 4. 优先使用 curl.exe，并带上重试参数
+          curl.exe -L -o $outFile $url --retry 3 --connect-timeout 30
+          
           Expand-Archive -Force "skia.zip" "skia"
           
           # Download icudtl.dat (required for ICU support)
