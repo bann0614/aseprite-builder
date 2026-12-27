@@ -53,7 +53,7 @@ jobs:
           git clone --recursive --depth 1 --branch ${{ needs.fetch-version.outputs.version }} https://github.com/aseprite/aseprite.git
 
       - name: Download & Extract Skia
-        shell: powershell
+        shell: pwsh
         run: |
           # 1. 启用 TLS 1.2（你之前已加，保留）
           [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
